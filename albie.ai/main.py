@@ -4,7 +4,6 @@ from discord.ext import commands
 from dotenv import load_dotenv
 from openai import OpenAIError
 
-# Import your new files!
 import memory
 import ai
 
@@ -35,10 +34,20 @@ async def on_ready():
 
 @bot.event
 async def on_message(message):
+    # --- DEBUG PRINTS START ---
+    print("\n--- NEW MESSAGE DETECTED ---")
+    print(f"Author: {message.author} (ID: {message.author.id})")
+    print(f"Content: '{message.content}'")
+    # --- DEBUG PRINTS END ---
+
     if message.author == bot.user:
         return
+        
     if not is_owner(message.author.id):
+        print(f"❌ Blocked: {message.author} is not the owner.")
         return
+
+    print("✅ Passed: Processing message for Albie...")
 
     content = message.content.strip()
     if not content:

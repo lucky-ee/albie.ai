@@ -1,21 +1,24 @@
 import os
 import json
-import asyncio
-from dotenv import load_dotenv
-from openai import OpenAI, OpenAIError
 
-# Load environment variables here so the API key is ready
+from dotenv import load_dotenv
+from anthropic import AsyncAnthropic, APIError
+
+# Load environment variables.
 load_dotenv()
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-ALBIE_MODEL = os.getenv("ALBIE_MODEL", "qwen/qwen-2.5-coder-32b-instruct:free")
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+ALBIE_MODEL = os.getenv("ALBIE_MODEL", "claude-sonnet-5")
 
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",
-    api_key=OPENROUTER_API_KEY,
+if not ANTHROPIC_API_KEY:
+    raise ValueError("ANTHROPIC_API_KEY is missing from the .env file.")
+
+client = AsyncAnthropic(
+    api_key=ANTHROPIC_API_KEY
 )
 
-def ask_albie(user_message, notes):
+
+async def ask_albie(user_message, notes):
     system_prompt = """
 You are albie.ai, Hayley's private daily planning assistant.
 
@@ -32,25 +35,41 @@ You cannot:
 - delete emails
 - message other people
 - modify calendars
-- claim you did real-world actions
+- claim you performed real-world actions
 """
 
-    response = client.chat.completions.create(
-        model=ALBIE_MODEL,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": (
-                    f"Recent saved notes:\n{json.dumps(notes, indent=2)}\n\n"
-                    f"User message:\n{user_message}"
-                ),
-            },
-        ],
-        max_tokens=900,
-    )
+    # Convert lists or dictionaries into readable text.
+    if isinstance(notes, str):
+        notes_text = notes
+    else:
+        notes_text = json.dumps(notes, indent=2, default=str)
 
-    return response.choices[0].message.content
+    try:
+        response = await client.messages.create(
+            model=ALBIE_MODEL,
+            max_tokens=1000,
+            system=system_prompt,
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        f"Here are Hayley's saved notes:\n"
+                        f"{notes_text}\n\n"
+                        f"Hayley's new message:\n"
+                        f"{user_message}"
+                    ),
+                }
+            ],
+        )
 
-async def ask_albie_async(user_message, notes):
-    return await asyncio.to_thread(ask_albie, user_message, notes)
+        answer = "".join(
+            block.text
+            for block in response.content
+            if block.type == "text"
+        )
+
+        return answer
+
+    except APIError as error:
+        print(f"Anthropic API error: {error}")
+        return "I had trouble reaching Claude. Please try again."
